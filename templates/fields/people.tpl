@@ -36,7 +36,7 @@
             }
 
         } else {
-            $out = htmlspecialchars($person);
+            $out = htmlspecialchars((string)$person);
         }
 
         if ($out !== '') {
