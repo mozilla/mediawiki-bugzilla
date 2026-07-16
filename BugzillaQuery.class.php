@@ -366,10 +366,11 @@ class BugzillaRESTQuery extends BugzillaBaseQuery
      *
      * @return array
      */
-    protected function request_options()
-    {
-        $options = $this->options;
-
+protected function request_options()
+{
+    // Ensure synthetic fields are always present in the actual API request, to
+    // match cache-key generation and template expectations.
+    $options = $this->rebased_options();
         if (isset($options['include_fields']) && is_array($options['include_fields'])) {
             $fields = $options['include_fields'];
             foreach ($this->person_fields as $pf) {
