@@ -236,6 +236,11 @@ abstract class BugzillaBaseQuery
 class BugzillaRESTQuery extends BugzillaBaseQuery
 {
 
+    // Person fields returned by the native REST API as a login string (or, for
+    // 'cc', an array of login strings). The human-readable object lives under
+    // the matching "<field>_detail" key. See _fetch_by_options().
+    protected $person_fields = array('assigned_to', 'creator', 'qa_contact', 'cc');
+
     function __construct($type, $options, $title = '')
     {
         global $wgBugzillaRESTURL;
@@ -243,13 +248,23 @@ class BugzillaRESTQuery extends BugzillaBaseQuery
 
         parent::__construct($type, $options, $title);
 
+        // Translate legacy BzAPI parameter names to their native REST
+        // equivalents so existing wiki pages keep working.
+        if (is_array($this->options)) {
+            $this->options = $this->translate_legacy_params($this->options);
+        }
+
         // See what sort of REST query we are going to
         switch ($type) {
 
-            // Whitelist
+            // The native REST API has no dedicated /count endpoint (BzAPI did).
+            // Emulate it by querying /bug for ids only; callers count the
+            // returned bugs array.
             case 'count':
-                $this->url = $wgBugzillaRESTURL . '/' . urlencode($type);
-                // Note there are no synthetic fields for count
+                $this->url = $wgBugzillaRESTURL . '/bug';
+                if (is_array($this->options)) {
+                    $this->options['include_fields'] = array('id');
+                }
                 break;
 
             // Default to a bug query
@@ -259,6 +274,34 @@ class BugzillaRESTQuery extends BugzillaBaseQuery
                 // Even if the user didn't specify, we need these
                 $this->synthetic_fields = $wgBugzillaDefaultFields;
         }
+    }
+
+    /**
+     * Map legacy BzAPI change-history query parameters onto the native REST
+     * (buglist.cgi) parameter names. Existing values are never clobbered.
+     *
+     * @param array $options
+     * @return array
+     */
+    protected function translate_legacy_params($options)
+    {
+        $map = array(
+            'changed_after'    => 'chfieldfrom',
+            'changed_before'   => 'chfieldto',
+            'changed_field'    => 'chfield',
+            'changed_field_to' => 'chfieldvalue',
+        );
+
+        foreach ($map as $old => $new) {
+            if (array_key_exists($old, $options)) {
+                if (!array_key_exists($new, $options)) {
+                    $options[$new] = $options[$old];
+                }
+                unset($options[$old]);
+            }
+        }
+
+        return $options;
     }
 
     public function user_agent()
@@ -277,7 +320,7 @@ class BugzillaRESTQuery extends BugzillaBaseQuery
 
         // Add the requested query options to the request
         $ua = MWHttpRequest::factory($this->url . '?'
-            . $this->_build_querystring($this->options),
+            . $this->_build_querystring($this->request_options()),
             [
                 'method' => 'GET',
                 'follow_redirects' => true,
@@ -307,7 +350,61 @@ class BugzillaRESTQuery extends BugzillaBaseQuery
         if (isset($this->data['error']) && !empty($this->data['error'])) {
             $this->error = "Bugzilla API returned an error: " .
                 $this->data['message'];
+            return;
         }
+
+        $this->normalize_person_fields();
+    }
+
+    /**
+     * Build the option set actually sent to the REST API. Whenever a person
+     * field is requested we also ask for its "<field>_detail" companion so we
+     * can recover the real name (the bare field is only a login string).
+     *
+     * The display column list (options['include_fields']) is left untouched so
+     * templates keep rendering the columns the user asked for.
+     *
+     * @return array
+     */
+protected function request_options()
+{
+    // Ensure synthetic fields are always present in the actual API request, to
+    // match cache-key generation and template expectations.
+    $options = $this->rebased_options();
+        if (isset($options['include_fields']) && is_array($options['include_fields'])) {
+            $fields = $options['include_fields'];
+            foreach ($this->person_fields as $pf) {
+                if (in_array($pf, $fields, true)
+                    && !in_array($pf . '_detail', $fields, true)) {
+                    $fields[] = $pf . '_detail';
+                }
+            }
+            $options['include_fields'] = $fields;
+        }
+
+        return $options;
+    }
+
+    /**
+     * The native REST API returns person fields as a login string (or an array
+     * of login strings for 'cc'), with the descriptive object under
+     * "<field>_detail". Fold the detail back onto the bare field so the shared
+     * people.tpl template receives the object shape it expects.
+     */
+    protected function normalize_person_fields()
+    {
+        if (!isset($this->data['bugs']) || !is_array($this->data['bugs'])) {
+            return;
+        }
+
+        foreach ($this->data['bugs'] as &$bug) {
+            foreach ($this->person_fields as $pf) {
+                if (isset($bug[$pf . '_detail'])) {
+                    $bug[$pf] = $bug[$pf . '_detail'];
+                }
+            }
+        }
+        unset($bug);
     }
 }
 
