@@ -10,6 +10,7 @@ Requirements
 ================================
 
 * MediaWiki 1.43 or above.
+* PHP 8.1 or above.
 
 Installation
 ================================

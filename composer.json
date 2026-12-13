@@ -1,4 +1,7 @@
 {
+	"require": {
+		"php": ">=8.1"
+	},
 	"require-dev": {
 		"php-parallel-lint/php-parallel-lint": "^1.4",
 		"mediawiki/mediawiki-codesniffer": "^45.0"

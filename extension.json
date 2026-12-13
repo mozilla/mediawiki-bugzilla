@@ -1,13 +1,16 @@
 {
 	"name": "Bugzilla",
-	"version": "1.1.0",
+	"version": "2.0.0",
 	"author": "Christian Legnitto",
 	"url": "https://github.com/mozilla/mediawiki-bugzilla",
 	"descriptionmsg": "bugzilla-desc",
 	"license-name": "MPL-2.0",
 	"type": "parserhook",
 	"requires": {
-		"MediaWiki": ">= 1.43.0"
+		"MediaWiki": ">= 1.43.0",
+		"platform": {
+			"php": ">= 8.1"
+		}
 	},
 	"AutoloadClasses": {
 		"Bugzilla": "Bugzilla.class.php",
